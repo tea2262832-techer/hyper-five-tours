@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hyper Space Math</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- Chakra Petchを追加 -->
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;700&family=Orbitron:wght@400;700;900&family=Zen+Dots&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #00f7ff;
+            --secondary-color: #0088ff;
+            --danger-color: #ff0055;
+            --enemy-color: #ff0055;
+            --bg-color: #050510;
+            /* メーター用追加カラー */
+            --stage-1-color: #00f7ff;
+            --stage-2-color: #00ff88;
+            --stage-3-color: #ffaa00;
+            --stage-4-color: #ff0055;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            color: white;
+            /* フォントを変更: Chakra Petchを優先して視認性を向上 */
+            font-family: 'Chakra Petch', 'Orbitron', 'Zen Dots', sans-serif;
+            user-select: none;
+            touch-action: manipulation;
+        }
+
+        #star-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+
+        #hud {
+            position: absolute;
+            top: 25px;
+            left: 20px; /* 左上に配置 */
+            display: flex;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* プログレスメーター（レベル表示） */
+        #progress-meter {
+            display: flex;
+            gap: 6px;
+        }
+
+        .progress-segment {
+            width: 24px;
+            height: 14px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            transform: skewX(-20deg); /* 斜めにしてSF感を出す */
+            transition: all 0.3s;
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+        }
+
+        /* 1-3問目 */
+        .progress-segment.stage-1.active {
+            background: var(--stage-1-color);
+            border-color: var(--stage-1-color);
+            box-shadow: 0 0 10px var(--stage-1-color);
+        }
+        /* 4-6問目 */
+        .progress-segment.stage-2.active {
+            background: var(--stage-2-color);
+            border-color: var(--stage-2-color);
+            box-shadow: 0 0 10px var(--stage-2-color);
+        }
+        /* 7-9問目 */
+        .progress-segment.stage-3.active {
+            background: var(--stage-3-color);
+            border-color: var(--stage-3-color);
+            box-shadow: 0 0 10px var(--stage-3-color);
+        }
+        /* 10問目 */
+        .progress-segment.stage-4.active {
+            background: var(--stage-4-color);
+            border-color: var(--stage-4-color);
+            box-shadow: 0 0 15px var(--stage-4-color);
+            transform: skewX(-20deg) scale(1.2); /* ボスは少し大きく */
+        }
+
+        /* 現在挑戦中のレベルは点滅 */
+        .progress-segment.current {
+            animation: segment-blink 1s infinite alternate;
+            background: white !important;
+            border-color: white !important;
+            box-shadow: 0 0 15px white !important;
+        }
+
+        @keyframes segment-blink {
+            from { opacity: 1; transform: skewX(-20deg) scale(1); }
+            to { opacity: 0.6; transform: skewX(-20deg) scale(1.1); }
+        }
+
+        /* ポーズボタン */
+        #pause-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid var(--primary-color);
+            color: var(--primary-color);
+            padding: 5px 15px;
+            /* ボタンはOrbitronのままのほうがボタンっぽいので維持 */
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1rem;
+            cursor: pointer;
+            z-index: 200;
+            border-radius: 5px;
+            transition: all 0.2s;
+        }
+        #pause-btn:hover {
+            background: var(--primary-color);
+            color: black;
+        }
+        #pause-btn.disabled {
+            opacity: 0.5;
+            pointer-events: none;
+            border-color: gray;
+            color: gray;
+        }
+
+        .hud-item span {
+            color: var(--primary-color);
+            font-weight: bold;
+        }
+
+        #game-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start; 
+            padding-top: 15vh;
+            z-index: 5;
+            perspective: 1000px;
+            box-sizing: border-box;
+        }
+
+        #enemy-ufo {
+            position: absolute;
+            top: 20%;
+            font-size: 8rem;
+            filter: drop-shadow(0 0 20px var(--enemy-color));
+            z-index: 4;
+            opacity: 0;
+            transform-origin: center center;
+            transition: filter 0.2s;
+        }
+
+        @media (max-width: 600px) {
+            #enemy-ufo {
+                font-size: 5rem;
+                top: 25%;
+            }
+        }
+
+        .charging {
+            animation: charge-shake 0.1s infinite !important;
+            filter: drop-shadow(0 0 60px white) brightness(3.0) !important;
+        }
+
+        @keyframes charge-shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            50% { transform: translate(-1px, -2px) rotate(-1deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        .fly-in { animation: fly-in-anim 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards !important; }
+        .fly-out { animation: fly-out-anim 0.6s cubic-bezier(0.6, -0.28, 0.735, 0.045) forwards !important; }
+
+        @keyframes fly-in-anim {
+            0% { transform: translateX(-150vw) rotate(-20deg) scale(0.5); opacity: 0; }
+            100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; }
+        }
+
+        @keyframes fly-out-anim {
+            0% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; }
+            100% { transform: translateX(150vw) rotate(20deg) scale(0.8); opacity: 0; }
+        }
+
+        #question-display {
+            position: absolute;
+            top: 40%;
+            font-size: 5rem;
+            font-weight: 700; /* 太すぎると潰れるので700に調整 */
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.8);
+            transition: color 0.2s;
+            will-change: transform, opacity;
+            z-index: 6;
+            opacity: 0;
+            transform: scale(1);
+            white-space: nowrap;
+            letter-spacing: 0.1em; /* 文字間隔を広げて重なり防止 */
+            font-feature-settings: "tnum"; /* 等幅数字でズレ防止 */
+        }
+
+        @media (max-width: 600px) {
+            #question-display {
+                font-size: 3rem;
+                top: 42%;
+            }
+        }
+
+        #question-display.danger {
+            color: var(--danger-color) !important;
+            text-shadow: 0 0 40px var(--danger-color), 0 0 80px red;
+            animation: danger-pulse 0.2s infinite alternate;
+        }
+
+        @keyframes danger-pulse {
+            from { opacity: 1; transform: scale(var(--current-scale)); }
+            to { opacity: 0.8; transform: scale(calc(var(--current-scale) * 1.02)); }
+        }
+
+        #input-area {
+            position: absolute;
+            bottom: 5%;
+            left: 0;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            z-index: 100;
+            padding: 20px 0;
+            background: radial-gradient(ellipse at center, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 70%);
+        }
+
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        #answer-input {
+            background: rgba(0, 10, 30, 0.8);
+            border: 2px solid var(--primary-color);
+            color: white;
+            font-size: 2.5rem;
+            padding: 10px 0;
+            border-radius: 10px;
+            text-align: center;
+            outline: none;
+            width: min(80%, 240px);
+            font-family: 'Chakra Petch', sans-serif; /* 入力欄もChakra Petchに */
+            box-shadow: 0 0 20px rgba(0, 247, 255, 0.2);
+            transition: all 0.1s;
+            letter-spacing: 0.05em;
+        }
+
+        #answer-input:focus {
+            background: rgba(0, 20, 50, 0.95);
+            border-color: #fff;
+        }
+
+        #answer-input.charge-1 { box-shadow: 0 0 30px var(--secondary-color), inset 0 0 10px var(--secondary-color); text-shadow: 0 0 5px white; }
+        #answer-input.charge-2 { box-shadow: 0 0 50px var(--primary-color), inset 0 0 20px var(--primary-color); text-shadow: 0 0 10px white; border-color: var(--primary-color); }
+        #answer-input.charge-3 { box-shadow: 0 0 70px #fff, inset 0 0 30px var(--primary-color); text-shadow: 0 0 15px white; border-color: #fff; transform: scale(1.05); }
+
+        .bullet {
+            position: absolute;
+            font-size: 3rem;
+            font-weight: bold;
+            color: var(--primary-color);
+            text-shadow: 0 0 20px white, 0 0 40px var(--primary-color), 0 0 60px var(--secondary-color);
+            pointer-events: none;
+            z-index: 15;
+            font-family: 'Chakra Petch', sans-serif; /* 弾丸も統一 */
+        }
+
+        .sharded-char {
+            position: absolute;
+            color: var(--danger-color);
+            font-weight: bold;
+            font-size: 3rem;
+            pointer-events: none;
+            z-index: 15;
+            text-shadow: 0 0 10px red;
+            font-family: 'Chakra Petch', sans-serif;
+        }
+
+        .overlay-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            backdrop-filter: blur(8px);
+        }
+
+        .overlay-screen h1 {
+            font-size: min(10vw, 4rem);
+            margin-bottom: 20px;
+            color: var(--primary-color);
+            text-shadow: 0 0 30px var(--primary-color);
+            text-align: center;
+            font-family: 'Orbitron', sans-serif; /* タイトルはOrbitron維持 */
+        }
+
+        /* レベル選択ボタン */
+        .level-btn-container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 80%;
+            max-width: 400px;
+        }
+        
+        .level-btn {
+            background: rgba(0, 20, 40, 0.6);
+            color: white;
+            border: 2px solid var(--primary-color);
+            padding: 15px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            font-family: 'Chakra Petch', sans-serif; /* 読みやすさ優先 */
+            text-transform: uppercase;
+            box-shadow: 0 0 10px var(--primary-color);
+            transition: all 0.3s;
+            border-radius: 5px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            font-weight: bold;
+        }
+
+        .level-btn:hover {
+            background: var(--primary-color);
+            color: black;
+            box-shadow: 0 0 30px var(--primary-color);
+            transform: scale(1.05);
+        }
+
+        .level-desc {
+            font-size: 0.8rem;
+            display: block;
+            margin-top: 5px;
+            opacity: 0.8;
+            font-family: sans-serif;
+        }
+
+        #mission-screen {
+            background: rgba(20, 0, 0, 0.9);
+            border-top: 5px solid var(--danger-color);
+            border-bottom: 5px solid var(--danger-color);
+        }
+        #mission-title {
+            color: var(--danger-color);
+            font-size: 4rem;
+            text-shadow: 0 0 40px red;
+            animation: mission-blink 0.5s infinite alternate;
+            font-family: 'Orbitron', sans-serif;
+        }
+        #mission-desc {
+            font-size: 2rem;
+            color: white;
+            margin-top: 20px;
+            font-family: "Zen Dots", sans-serif;
+        }
+
+        @keyframes mission-blink {
+            0% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0.7; transform: scale(1.05); }
+        }
+
+        /* ポーズ画面 */
+        #pause-screen h1 {
+            color: var(--secondary-color);
+            text-shadow: 0 0 30px var(--secondary-color);
+        }
+
+        .btn {
+            background: rgba(0, 247, 255, 0.1);
+            color: white;
+            border: 2px solid var(--primary-color);
+            padding: 15px 50px;
+            font-size: 1.5rem;
+            cursor: pointer;
+            font-family: 'Orbitron', sans-serif;
+            text-transform: uppercase;
+            box-shadow: 0 0 15px var(--primary-color);
+            transition: all 0.3s;
+            border-radius: 5px;
+            margin-top: 20px;
+        }
+
+        .btn:hover {
+            background: var(--primary-color);
+            color: black;
+            box-shadow: 0 0 50px var(--primary-color);
+            transform: scale(1.1);
+        }
+
+        .hidden { display: none !important; }
+
+        #effects-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+            mix-blend-mode: screen;
+        }
+
+        #flash-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: white;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 90;
+            transition: opacity 0.1s;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="star-canvas"></canvas>
+    <canvas id="effects-canvas"></canvas>
+    <div id="flash-overlay"></div>
+
+    <button id="pause-btn" class="hidden" onclick="game.togglePause()">PAUSE</button>
+
+    <div id="hud" class="hidden">
+        <!-- メーターコンテナ -->
+        <div id="progress-meter">
+            <div class="progress-segment stage-1"></div>
+            <div class="progress-segment stage-1"></div>
+            <div class="progress-segment stage-1"></div>
+            <div class="progress-segment stage-2"></div>
+            <div class="progress-segment stage-2"></div>
+            <div class="progress-segment stage-2"></div>
+            <div class="progress-segment stage-3"></div>
+            <div class="progress-segment stage-3"></div>
+            <div class="progress-segment stage-3"></div>
+            <div class="progress-segment stage-4"></div>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <div id="enemy-ufo">🛸</div>
+        <div id="question-display">READY?</div>
+    </div>
+
+    <div id="input-area" class="hidden">
+        <!-- step="any" で小数を許可 -->
+        <input type="number" id="answer-input" placeholder="" autocomplete="off" inputmode="decimal" step="any">
+        <div style="font-size: 0.9rem; opacity: 0.8; letter-spacing: 2px; margin-top: 5px;">PRESS ENTER</div>
+    </div>
+
+    <!-- スタート画面 -->
+    <div id="start-screen" class="overlay-screen">
+        <h1>HYPER SPACE MATH</h1>
+        <p style="margin-bottom: 20px; max-width: 600px; text-align: center;">迎撃ミッションを選択せよ</p>
+        
+        <div class="level-btn-container">
+            <button class="level-btn" onclick="game.start(1)">
+                LEVEL 1
+                <span class="level-desc">足し算・引き算 (低学年向け)</span>
+            </button>
+            <button class="level-btn" onclick="game.start(2)">
+                LEVEL 2
+                <span class="level-desc">足し算・引き算・九九 (中学年向け)</span>
+            </button>
+            <button class="level-btn" onclick="game.start(3)">
+                LEVEL 3
+                <span class="level-desc">四則演算・小数 (高学年向け)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ミッション警告画面 -->
+    <div id="mission-screen" class="overlay-screen hidden">
+        <h2 style="color:white; margin:0; letter-spacing: 5px;">WARNING</h2>
+        <h1 id="mission-title">MISSION 1</h1>
+        <div id="mission-desc">DIFFICULTY: EASY</div>
+    </div>
+
+    <!-- ポーズ画面 -->
+    <div id="pause-screen" class="overlay-screen hidden">
+        <h1>PAUSED</h1>
+        <button class="btn" onclick="game.togglePause()">RESUME</button>
+        <button class="btn" style="border-color: var(--danger-color); color: var(--danger-color);" onclick="game.returnToTitleFromPause()">RETIRE</button>
+    </div>
+
+    <!-- リザルト画面 -->
+    <div id="result-screen" class="overlay-screen hidden">
+        <h1 id="result-title">GAME OVER</h1>
+        <p id="result-score" style="font-size: 1.5rem; margin-bottom: 30px; text-align: center;"></p>
+        <button class="btn" onclick="game.returnToTitle()">TITLE</button>
+    </div>
+
+    <script>
+        const TOTAL_LEVELS = 10;
+        const BASE_TIME_LIMIT = 15;
+        
+        // 敵のバリエーション
+        const ENEMY_TYPES = [
+            { icon: '🛸', color: '#ff0055' },
+            { icon: '👾', color: '#aa00ff' },
+            { icon: '👽', color: '#00ff00' },
+            { icon: '🤖', color: '#00ccff' },
+            { icon: '🐙', color: '#ff5500' },
+            { icon: '💀', color: '#ffffff' }
+        ];
+
+        // ミッション表示用設定 (共通)
+        const MISSION_TITLES = {
+            1: { title: "MISSION 1", desc: "DIFFICULTY: EASY" },
+            4: { title: "MISSION 2", desc: "DIFFICULTY: NORMAL" },
+            7: { title: "MISSION 3", desc: "DIFFICULTY: HARD" },
+            10: { title: "FINAL MISSION", desc: "DIFFICULTY: BOSS" }
+        };
+
+        // --- Canvas & Effects Setup ---
+        const starCanvas = document.getElementById('star-canvas');
+        const starCtx = starCanvas.getContext('2d');
+        const effectCanvas = document.getElementById('effects-canvas');
+        const effectCtx = effectCanvas.getContext('2d');
+
+        function resizeCanvas() {
+            starCanvas.width = window.innerWidth;
+            starCanvas.height = window.innerHeight;
+            effectCanvas.width = window.innerWidth;
+            effectCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        class StarBackground {
+            constructor() {
+                this.stars = [];
+                this.planets = [];
+                this.init();
+            }
+            init() {
+                for(let i=0; i<300; i++) {
+                    this.stars.push({
+                        x: Math.random() * window.innerWidth,
+                        y: Math.random() * window.innerHeight,
+                        z: Math.random() * 2 + 0.5,
+                        size: Math.random() * 1.5
+                    });
+                }
+                this.planets.push({ x: window.innerWidth * 0.8, y: window.innerHeight * 0.2, radius: 60, color: '#ff9900', speedX: -0.05 });
+            }
+            animate() {
+                starCtx.fillStyle = '#050510';
+                starCtx.fillRect(0, 0, starCanvas.width, starCanvas.height);
+                this.planets.forEach(p => {
+                    p.x += p.speedX;
+                    const grad = starCtx.createRadialGradient(p.x - p.radius/3, p.y - p.radius/3, p.radius/10, p.x, p.y, p.radius);
+                    grad.addColorStop(0, p.color);
+                    grad.addColorStop(1, 'rgba(0,0,0,0)');
+                    starCtx.fillStyle = grad;
+                    starCtx.globalAlpha = 0.3;
+                    starCtx.beginPath();
+                    starCtx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+                    starCtx.fill();
+                    starCtx.globalAlpha = 1.0;
+                });
+                starCtx.fillStyle = 'white';
+                const centerX = window.innerWidth / 2;
+                const centerY = window.innerHeight / 2;
+                this.stars.forEach(star => {
+                    const dx = (star.x - centerX);
+                    const dy = (star.y - centerY);
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    star.x += (dx / (dist + 1)) * star.z * 1.5;
+                    star.y += (dy / (dist + 1)) * star.z * 1.5;
+                    if(star.x < 0 || star.x > window.innerWidth || star.y < 0 || star.y > window.innerHeight) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const radius = Math.random() * 100;
+                        star.x = centerX + Math.cos(angle) * radius;
+                        star.y = centerY + Math.sin(angle) * radius;
+                    }
+                    const alpha = Math.min(1, dist / (window.innerWidth/2));
+                    starCtx.globalAlpha = alpha;
+                    starCtx.beginPath();
+                    starCtx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                    starCtx.fill();
+                });
+                requestAnimationFrame(() => this.animate());
+            }
+        }
+        const background = new StarBackground();
+        background.animate();
+
+        // --- Particles & Effects ---
+        let particles = [];
+        let shockwaves = [];
+        let beams = [];
+
+        class Shockwave {
+            constructor(x, y, color = 'rgba(255, 255, 255, 1)') {
+                this.x = x; this.y = y; this.radius = 1; this.maxRadius = 300; this.opacity = 1; this.lineWidth = 20; this.color = color;
+            }
+            update() { this.radius += 15; this.opacity -= 0.05; this.lineWidth -= 0.5; }
+            draw(ctx) {
+                if (this.opacity <= 0) return;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(255,255,255,${this.opacity})`;
+                ctx.lineWidth = Math.max(0, this.lineWidth);
+                ctx.stroke();
+            }
+        }
+        
+        class Particle {
+            constructor(x, y, color, speedScale = 1) {
+                this.x = x; this.y = y; this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (Math.random() * 10 + 5) * speedScale;
+                this.vx = Math.cos(angle) * speed; this.vy = Math.sin(angle) * speed;
+                this.life = 1.0; this.decay = Math.random() * 0.03 + 0.01; this.size = Math.random() * 5 + 2;
+            }
+            update() { this.x += this.vx; this.y += this.vy; this.vx *= 0.92; this.vy *= 0.92; this.life -= this.decay; this.size *= 0.95; }
+            draw(ctx) {
+                ctx.globalAlpha = this.life; ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1.0;
+            }
+        }
+
+        class ChargeParticle {
+            constructor(targetX, targetY, color) {
+                const angle = Math.random() * Math.PI * 2; 
+                const distance = 200; // 発生範囲を少し広げる
+                this.x = targetX + Math.cos(angle) * distance; 
+                this.y = targetY + Math.sin(angle) * distance;
+                this.targetX = targetX; 
+                this.targetY = targetY; 
+                this.color = color;
+                this.speed = Math.random() * 0.1 + 0.05; 
+                this.t = 0; 
+                this.life = 1.0;
+                this.size = Math.random() * 4 + 3; // パーティクルを大きく
+            }
+            update() {
+                this.t += 0.05; if(this.t > 1) this.t = 1;
+                // 吸い込み速度を上げて勢いを出す
+                this.x = this.x + (this.targetX - this.x) * 0.2; 
+                this.y = this.y + (this.targetY - this.y) * 0.2; 
+                this.life -= 0.02;
+            }
+            draw(ctx) {
+                ctx.globalAlpha = this.life; 
+                ctx.fillStyle = this.color; 
+                // 発光エフェクト追加
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.beginPath(); 
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); 
+                ctx.fill(); 
+                ctx.shadowBlur = 0; // 描画設定リセット
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        class EnemyBeam {
+            constructor(startX, startY, endX, endY, color) {
+                this.startX = startX; this.startY = startY; this.endX = endX; this.endY = endY; this.color = color; this.life = 1.0; this.width = 40;
+            }
+            update() { this.life -= 0.05; this.width *= 0.9; }
+            draw(ctx) {
+                if(this.life <= 0) return;
+                ctx.globalAlpha = this.life;
+                const grad = ctx.createLinearGradient(this.startX, this.startY, this.endX, this.endY);
+                grad.addColorStop(0, this.color); grad.addColorStop(1, 'white');
+                ctx.strokeStyle = grad; ctx.lineWidth = this.width; ctx.lineCap = 'round';
+                ctx.beginPath(); ctx.moveTo(this.startX, this.startY); ctx.lineTo(this.endX, this.endY); ctx.stroke();
+                ctx.strokeStyle = 'white'; ctx.lineWidth = this.width * 0.5; ctx.stroke(); ctx.globalAlpha = 1.0;
+            }
+        }
+
+        function triggerFlash(intensity = 0.6) {
+            const flash = document.getElementById('flash-overlay'); flash.style.opacity = intensity;
+            setTimeout(() => { flash.style.opacity = 0; }, 100);
+        }
+
+        function spawnExplosion(x, y, color = '#00ff88', scale = 1) {
+            triggerFlash(0.3 * scale); shockwaves.push(new Shockwave(x, y));
+            const count = 30 * scale;
+            for(let i=0; i<count/3; i++) particles.push(new Particle(x, y, '#ffffff', scale));
+            for(let i=0; i<count; i++) particles.push(new Particle(x, y, color, scale));
+        }
+
+        function spawnChargeParticles(x, y) { for(let i=0; i<5; i++) particles.push(new Particle(x, y, '#00f7ff', 0.5)); }
+        
+        // 生成数を3から10に増やして派手に
+        function spawnEnemyCharge(x, y, color) { for(let i=0; i<10; i++) particles.push(new ChargeParticle(x, y, color)); }
+
+        function animateEffects() {
+            effectCtx.clearRect(0, 0, effectCanvas.width, effectCanvas.height);
+            effectCtx.globalCompositeOperation = 'lighter';
+            [particles, shockwaves, beams].forEach(arr => {
+                for (let i = arr.length - 1; i >= 0; i--) {
+                    arr[i].update(); arr[i].draw(effectCtx);
+                    if (arr[i].life <= 0 || arr[i].opacity <= 0) arr.splice(i, 1);
+                }
+            });
+            effectCtx.globalCompositeOperation = 'source-over';
+            requestAnimationFrame(animateEffects);
+        }
+        animateEffects();
+
+        // --- Helper Math Functions ---
+        function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+        
+        // --- Game Logic ---
+        class Game {
+            constructor() {
+                this.level = 1;
+                this.currentAnswer = 0; // 数値の正解
+                this.timeLeft = BASE_TIME_LIMIT;
+                this.timerInterval = null;
+                this.gameActive = false;
+                this.scale = 1.0;
+                this.chargeInterval = null;
+                this.difficulty = 1; // 1:Level1, 2:Level2, 3:Level3
+                this.isPaused = false;
+
+                this.elements = {
+                    hud: document.getElementById('hud'),
+                    pauseBtn: document.getElementById('pause-btn'),
+                    pauseScreen: document.getElementById('pause-screen'),
+                    inputArea: document.getElementById('input-area'),
+                    input: document.getElementById('answer-input'),
+                    question: document.getElementById('question-display'),
+                    enemy: document.getElementById('enemy-ufo'),
+                    startScreen: document.getElementById('start-screen'),
+                    missionScreen: document.getElementById('mission-screen'),
+                    missionTitle: document.getElementById('mission-title'),
+                    missionDesc: document.getElementById('mission-desc'),
+                    resultScreen: document.getElementById('result-screen'),
+                    progressSegments: document.querySelectorAll('.progress-segment'),
+                    resultTitle: document.getElementById('result-title'),
+                    resultScore: document.getElementById('result-score')
+                };
+
+                this.elements.input.addEventListener('input', () => {
+                    const len = this.elements.input.value.length;
+                    this.elements.input.classList.remove('charge-1', 'charge-2', 'charge-3');
+                    if (len > 0) {
+                        if (len === 1) this.elements.input.classList.add('charge-1');
+                        else if (len === 2) this.elements.input.classList.add('charge-2');
+                        else this.elements.input.classList.add('charge-3');
+                        const rect = this.elements.input.getBoundingClientRect();
+                        spawnChargeParticles(rect.left + rect.width/2, rect.top + rect.height/2);
+                    }
+                });
+
+                this.elements.input.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter' && this.gameActive && !this.isPaused && this.elements.input.value !== '') {
+                        this.shootAnswer();
+                    }
+                });
+            }
+
+            start(difficulty) {
+                this.difficulty = difficulty;
+                this.elements.startScreen.classList.add('hidden');
+                this.elements.hud.classList.remove('hidden');
+                this.elements.pauseBtn.classList.remove('hidden');
+                this.gameActive = true;
+                this.isPaused = false;
+                this.level = 1;
+                this.nextLevel();
+            }
+
+            togglePause() {
+                // 問題表示中（timerInterval稼働中）のみポーズ可能
+                if (!this.gameActive || !this.timerInterval) return;
+
+                if (this.isPaused) {
+                    this.resume();
+                } else {
+                    this.pause();
+                }
+            }
+
+            pause() {
+                this.isPaused = true;
+                clearInterval(this.timerInterval);
+                this.timerInterval = null;
+                this.elements.pauseScreen.classList.remove('hidden');
+                this.elements.inputArea.classList.add('hidden');
+            }
+
+            resume() {
+                this.isPaused = false;
+                this.elements.pauseScreen.classList.add('hidden');
+                this.elements.inputArea.classList.remove('hidden');
+                this.elements.input.focus();
+                this.lastTime = Date.now();
+                this.timerInterval = setInterval(() => this.loop(), 1000 / 60);
+            }
+
+            returnToTitleFromPause() {
+                this.resume(); // 一旦リセット
+                this.finish(false); // ゲーム終了処理へ
+                this.elements.resultScreen.classList.add('hidden');
+                this.returnToTitle();
+            }
+
+            updateEnemy() {
+                const type = ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
+                this.elements.enemy.innerText = type.icon;
+                this.elements.enemy.style.filter = `drop-shadow(0 0 20px ${type.color})`;
+                document.documentElement.style.setProperty('--enemy-color', type.color);
+                return type.color;
+            }
+
+            updateMeter() {
+                this.elements.progressSegments.forEach((seg, index) => {
+                    seg.classList.remove('active', 'current');
+                    // 1-based level vs 0-based index
+                    if (index < this.level - 1) {
+                        seg.classList.add('active'); // 完了済み
+                    } else if (index === this.level - 1) {
+                        seg.classList.add('current'); // 現在
+                    }
+                });
+            }
+
+            checkMissionStart(level, callback) {
+                if (MISSION_TITLES[level]) {
+                    const mission = MISSION_TITLES[level];
+                    this.elements.missionTitle.innerText = mission.title;
+                    this.elements.missionDesc.innerText = mission.desc;
+                    this.elements.missionScreen.classList.remove('hidden');
+                    this.elements.inputArea.classList.add('hidden');
+                    // ミッション表示中はポーズボタン無効化
+                    this.elements.pauseBtn.classList.add('disabled');
+
+                    setTimeout(() => {
+                        this.elements.missionScreen.classList.add('hidden');
+                        this.elements.inputArea.classList.remove('hidden');
+                        this.elements.input.focus();
+                        callback();
+                    }, 3000);
+                } else {
+                    callback();
+                }
+            }
+
+            nextLevel() {
+                if (this.level > TOTAL_LEVELS) {
+                    this.finish(true);
+                    return;
+                }
+
+                this.checkMissionStart(this.level, () => {
+                    this.startLevelLogic();
+                });
+            }
+
+            startLevelLogic() {
+                this.updateMeter(); // メーター更新
+                
+                this.elements.input.value = '';
+                this.elements.input.classList.remove('charge-1', 'charge-2', 'charge-3');
+                this.elements.input.focus();
+                this.elements.pauseBtn.classList.add('disabled'); // 演出中はポーズ不可
+                
+                const enemyColor = this.updateEnemy();
+                this.elements.enemy.classList.remove('fly-out', 'fly-in', 'charging');
+                this.elements.enemy.style.opacity = '1';
+                void this.elements.enemy.offsetWidth;
+                this.elements.enemy.classList.add('fly-in');
+
+                this.elements.question.classList.remove('danger');
+                this.elements.question.style.color = ''; 
+                this.elements.question.style.opacity = 0;
+                
+                this.scale = 1.0;
+                this.elements.question.style.setProperty('--current-scale', this.scale);
+                this.elements.question.style.transform = `scale(${this.scale})`;
+
+                this.generateProblem();
+
+                setTimeout(() => {
+                    if (!this.gameActive) return;
+                    this.elements.enemy.classList.add('charging');
+                    let chargeTime = 0;
+                    this.chargeInterval = setInterval(() => {
+                        const enemyRect = this.elements.enemy.getBoundingClientRect();
+                        const x = enemyRect.left + enemyRect.width / 2;
+                        const y = enemyRect.top + enemyRect.height / 2;
+                        spawnEnemyCharge(x, y, enemyColor);
+                        chargeTime += 100;
+                    }, 100);
+
+                    setTimeout(() => {
+                        if (!this.gameActive) return;
+                        clearInterval(this.chargeInterval);
+                        this.elements.enemy.classList.remove('charging');
+
+                        const enemyRect = this.elements.enemy.getBoundingClientRect();
+                        const ex = enemyRect.left + enemyRect.width / 2;
+                        const ey = enemyRect.top + enemyRect.height / 2;
+                        
+                        const qx = window.innerWidth / 2;
+                        const qy = window.innerHeight * 0.45;
+
+                        beams.push(new EnemyBeam(ex, ey, qx, qy, enemyColor));
+                        triggerFlash(0.8);
+                        
+                        this.elements.question.style.opacity = 1;
+                        spawnExplosion(qx, qy, enemyColor, 1.5);
+
+                        this.timeLeft = BASE_TIME_LIMIT;
+                        this.scale = 1.0;
+                        if (this.timerInterval) clearInterval(this.timerInterval);
+                        this.lastTime = Date.now();
+                        this.timerInterval = setInterval(() => this.loop(), 1000 / 60);
+                        
+                        this.elements.pauseBtn.classList.remove('disabled'); // ゲーム開始でポーズ可能に
+
+                        setTimeout(() => {
+                            if (!this.gameActive) return;
+                            this.elements.enemy.classList.add('fly-out');
+                        }, 500);
+
+                    }, 2000);
+                }, 800);
+            }
+
+            // 問題生成ロジック
+            generateProblem() {
+                let text = "";
+                let answer = 0;
+                const lv = this.level;
+                const diff = this.difficulty;
+
+                // --- LEVEL 1 : 足し算、引き算 (低学年) ---
+                if (diff === 1) {
+                    if (lv <= 3) {
+                        // EASY: 1桁同士、繰り上がり/下がりなし
+                        if (Math.random() > 0.5) {
+                            let a = rand(1, 8);
+                            let b = rand(1, 9 - a);
+                            text = `${a} + ${b}`; answer = a + b;
+                        } else {
+                            let a = rand(2, 9);
+                            let b = rand(1, a - 1);
+                            text = `${a} - ${b}`; answer = a - b;
+                        }
+                    } else if (lv <= 6) {
+                        // NORMAL: 繰り上がり/下がりあり
+                        if (Math.random() > 0.5) {
+                            let a = rand(1, 9);
+                            let min_b = 10 - a;
+                            let b = rand(min_b, 9);
+                            text = `${a} + ${b}`; answer = a + b;
+                        } else {
+                            let a = rand(10, 18);
+                            let min_b = (a % 10) + 1; 
+                            let b = rand(min_b, 9);
+                            text = `${a} - ${b}`; answer = a - b;
+                        }
+                    } else if (lv <= 9) {
+                        // HARD: 大きい数の計算 (答えが100未満になるように調整)
+                        let a = rand(1, 8) * 10; // 10..80
+                        
+                        if (Math.random() > 0.5) {
+                            // 足し算
+                            // 99以下にするため、bの上限を決める
+                            let max_b_tens = Math.floor((99 - a) / 10);
+                            if (max_b_tens < 1) max_b_tens = 1;
+
+                            let b;
+                            if (Math.random() > 0.5) {
+                                // ○○ + 1桁 (例: 50 + 3)
+                                b = rand(1, 9);
+                            } else {
+                                // ○○ + ○○ (例: 40 + 20)
+                                b = rand(1, max_b_tens) * 10;
+                            }
+                            text = `${a} + ${b}`; answer = a + b;
+                        } else {
+                            // 引き算
+                            let b = rand(1, 9);
+                            if (Math.random() > 0.5 && a >= 20) {
+                                // ○○ - ○○
+                                b = rand(1, (a/10) - 1) * 10;
+                            }
+                            text = `${a} - ${b}`; answer = a - b;
+                        }
+                    } else {
+                        // BOSS: 3つの数の計算
+                        let a = rand(1, 10);
+                        let b = rand(1, 10);
+                        let c = rand(1, 10);
+                        let op1 = Math.random() > 0.5 ? '+' : '-';
+                        let op2 = Math.random() > 0.5 ? '+' : '-';
+                        
+                        let tmp = (op1 === '+') ? a + b : a - b;
+                        while (tmp < 0) { a = rand(5, 15); b = rand(1, 5); tmp = (op1 === '+') ? a + b : a - b; }
+                        
+                        let finalRes = (op2 === '+') ? tmp + c : tmp - c;
+                        while (finalRes < 0) { c = rand(1, tmp); finalRes = (op2 === '+') ? tmp + c : tmp - c; }
+
+                        text = `${a} ${op1} ${b} ${op2} ${c}`;
+                        answer = finalRes;
+                    }
+                }
+                
+                // --- LEVEL 2 : 足し算、引き算、九九 (中学年) ---
+                else if (diff === 2) {
+                    if (lv <= 3) {
+                        if (Math.random() > 0.5) {
+                            let a = rand(10, 50); let b = rand(10, 40);
+                            text = `${a} + ${b}`; answer = a + b;
+                        } else {
+                            let a = rand(30, 99); let b = rand(10, 29);
+                            text = `${a} - ${b}`; answer = a - b;
+                        }
+                    } else if (lv <= 6) {
+                        let a = rand(1, 9);
+                        let b = rand(1, 9);
+                        text = `${a} × ${b}`; answer = a * b;
+                    } else if (lv <= 9) {
+                        let a = rand(2, 9);
+                        let b = rand(2, 9);
+                        let ans = a * b;
+                        if (Math.random() > 0.5) {
+                            text = `? × ${b} = ${ans}`; answer = a;
+                        } else {
+                            text = `${a} × ? = ${ans}`; answer = b;
+                        }
+                    } else {
+                        if (Math.random() > 0.5) {
+                            let a = rand(100, 500); let b = rand(10, 99);
+                            text = `${a} + ${b}`; answer = a + b;
+                        } else {
+                            let a = rand(150, 500); let b = rand(10, 99);
+                            text = `${a} - ${b}`; answer = a - b;
+                        }
+                    }
+                }
+
+                // --- LEVEL 3 : 四則演算 (高学年) ---
+                else if (diff === 3) {
+                    if (lv <= 3) {
+                        if (Math.random() > 0.5) {
+                            let a = rand(100, 500); let b = rand(100, 400);
+                            text = `${a} + ${b}`; answer = a + b;
+                        } else {
+                            let a = rand(300, 900); let b = rand(100, 299);
+                            text = `${a} - ${b}`; answer = a - b;
+                        }
+                    } else if (lv <= 6) {
+                        if (Math.random() > 0.6) {
+                            let a = rand(10, 20); let b = rand(10, 20);
+                            text = `${a} × ${b}`; answer = a * b;
+                        } else {
+                            let b = rand(2, 9);
+                            let c = rand(2, 9);
+                            let a = b * c;
+                            text = `${a} ÷ ${b}`; answer = c;
+                        }
+                    } else if (lv <= 9) {
+                        if (Math.random() > 0.5) {
+                            let c = rand(2, 9);
+                            let a = rand(12, 99);
+                            a = a - (a % c); 
+                            if(a === 0) a = c * 2;
+                            text = `${a} ÷ ${c}`; answer = a / c;
+                        } else {
+                            let a = rand(1, 50) / 10; 
+                            let b = rand(1, 50) / 10;
+                            if (Math.random() > 0.5) {
+                                text = `${a} + ${b}`;
+                                answer = parseFloat((a + b).toFixed(1));
+                            } else {
+                                if (a < b) { let t=a; a=b; b=t; }
+                                text = `${a} - ${b}`;
+                                answer = parseFloat((a - b).toFixed(1));
+                            }
+                        }
+                    } else {
+                        let c = rand(2, 9);
+                        let a = rand(100, 500);
+                        a = a - (a % c);
+                        text = `${a} ÷ ${c}`; answer = a / c;
+                    }
+                }
+
+                this.currentAnswer = answer;
+                this.elements.question.innerText = text;
+            }
+
+            loop() {
+                if (!this.gameActive) return;
+                const now = Date.now();
+                const delta = (now - this.lastTime) / 1000;
+                this.lastTime = now;
+                
+                this.timeLeft -= delta;
+                if (this.timeLeft <= 0) {
+                    this.finish(false);
+                    return;
+                }
+
+                const progress = 1 - (this.timeLeft / BASE_TIME_LIMIT);
+                this.scale = 1.0 + (progress * 3.5); 
+                this.elements.question.style.setProperty('--current-scale', this.scale);
+                this.elements.question.style.transform = `scale(${this.scale})`;
+
+                if (this.timeLeft <= 5) {
+                    if (!this.elements.question.classList.contains('danger')) {
+                        this.elements.question.classList.add('danger');
+                    }
+                }
+            }
+
+            shootAnswer() {
+                const inputVal = parseFloat(this.elements.input.value); 
+                const isCorrect = inputVal === this.currentAnswer;
+
+                const bullet = document.createElement('div');
+                bullet.classList.add('bullet');
+                bullet.innerText = this.elements.input.value;
+                document.body.appendChild(bullet);
+
+                const inputRect = this.elements.input.getBoundingClientRect();
+                const startX = inputRect.left + inputRect.width / 2;
+                const startY = inputRect.top;
+                
+                spawnExplosion(startX, startY, '#00f7ff', 0.8);
+                
+                const targetX = window.innerWidth / 2;
+                const targetY = window.innerHeight * 0.4;
+
+                const animation = bullet.animate([
+                    { transform: `translate(${startX}px, ${startY}px) scale(0.8)`, opacity: 1 },
+                    { transform: `translate(${targetX}px, ${targetY}px) scale(4.0)`, opacity: 1 }
+                ], {
+                    duration: 250,
+                    easing: 'cubic-bezier(0.0, 0.0, 0.2, 1)'
+                });
+
+                animation.onfinish = () => {
+                    bullet.remove();
+                    if (isCorrect) {
+                        this.handleCorrect();
+                    } else {
+                        this.handleIncorrect(this.elements.input.value);
+                    }
+                };
+
+                this.elements.input.value = '';
+                this.elements.input.classList.remove('charge-1', 'charge-2', 'charge-3');
+            }
+
+            handleCorrect() {
+                spawnExplosion(window.innerWidth/2, window.innerHeight * 0.45, '#00ff88', 2.0);
+                
+                // ラグ修正: アニメーションクラスを即座に削除してopacity:0を強制適用
+                this.elements.question.classList.remove('danger');
+                this.elements.question.style.opacity = 0;
+                
+                clearInterval(this.timerInterval);
+                this.timerInterval = null; // 安全のためnull化
+                
+                this.updateMeter(); // Update active meter before next level
+
+                setTimeout(() => {
+                    this.level++;
+                    this.nextLevel();
+                }, 800);
+            }
+
+            handleIncorrect(text) {
+                const centerX = window.innerWidth / 2;
+                const centerY = window.innerHeight * 0.45;
+                spawnExplosion(centerX, centerY, '#ff0055', 0.5);
+
+                const chars = text.split('');
+                chars.forEach((char) => {
+                    const el = document.createElement('div');
+                    el.classList.add('sharded-char');
+                    el.innerText = char;
+                    el.style.left = centerX + 'px';
+                    el.style.top = centerY + 'px';
+                    document.body.appendChild(el);
+
+                    const angle = Math.random() * Math.PI * 2;
+                    const velocity = Math.random() * 400 + 200;
+                    const destX = Math.cos(angle) * velocity;
+                    const destY = Math.sin(angle) * velocity + 600;
+
+                    const anim = el.animate([
+                        { transform: `translate(0, 0) rotate(0deg) scale(1)`, opacity: 1 },
+                        { transform: `translate(${destX}px, ${destY}px) rotate(${Math.random()*720}deg) scale(0.5)`, opacity: 0 }
+                    ], {
+                        duration: 800,
+                        easing: 'cubic-bezier(0.19, 1, 0.22, 1)'
+                    });
+                    anim.onfinish = () => el.remove();
+                });
+
+                this.elements.question.style.color = '#ff0055';
+                setTimeout(() => {
+                    this.elements.question.style.color = '';
+                }, 300);
+            }
+
+            returnToTitle() {
+                this.elements.resultScreen.classList.add('hidden');
+                this.elements.startScreen.classList.remove('hidden');
+                this.elements.pauseScreen.classList.add('hidden');
+                this.elements.pauseBtn.classList.add('hidden');
+                this.elements.pauseBtn.classList.remove('disabled');
+                document.body.style.boxShadow = "none";
+                
+                this.elements.question.style.opacity = 0;
+                this.elements.enemy.style.opacity = 0;
+                this.elements.enemy.classList.remove('fly-in', 'fly-out', 'charging');
+            }
+
+            finish(cleared) {
+                this.gameActive = false;
+                this.isPaused = false;
+                clearInterval(this.timerInterval);
+                if(this.chargeInterval) clearInterval(this.chargeInterval);
+                
+                this.elements.hud.classList.add('hidden');
+                this.elements.inputArea.classList.add('hidden');
+                this.elements.pauseBtn.classList.add('hidden');
+                this.elements.question.style.opacity = 0;
+                this.elements.enemy.style.opacity = 0;
+                
+                this.elements.resultScreen.classList.remove('hidden');
+
+                if (cleared) {
+                    this.elements.resultTitle.innerText = "MISSION COMPLETE";
+                    this.elements.resultTitle.style.color = "#00ff88";
+                    this.elements.resultScore.innerText = "全ターゲット撃破。作戦成功。";
+                    let fireworks = setInterval(() => {
+                        spawnExplosion(
+                            Math.random() * window.innerWidth,
+                            Math.random() * window.innerHeight, 
+                            ['#ff0055', '#00f7ff', '#00ff88', '#ffff00'][Math.floor(Math.random()*4)]
+                        );
+                    }, 300);
+                    setTimeout(() => clearInterval(fireworks), 5000);
+                } else {
+                    this.elements.resultTitle.innerText = "MISSION FAILED";
+                    this.elements.resultTitle.style.color = "#ff0055";
+                    this.elements.resultScore.innerText = `LEVEL ${this.level} にて迎撃失敗...`;
+                    document.body.style.boxShadow = "inset 0 0 100px #ff0000";
+                }
+            }
+        }
+
+        const game = new Game();
+
+    </script>
+</body>
+</html>
